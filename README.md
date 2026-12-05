@@ -87,7 +87,7 @@ One screen is selected at a time, shown by a coloured frame. Looking at a screen
 | **A** | Click whatever the head cursor is on. When it's on nothing, play/pause the selected screen |
 | **View** | Open or close the media browser |
 | **Menu** | Play or pause all screens |
-| **D-pad left / right** | Previous / next video (or photo) in the selected screen's playlist |
+| **D-pad left / right** | Previous / next video in the selected screen's playlist (photos: previous / next folder) |
 | **D-pad up / down** | Volume (on a photo screen: time per photo) |
 | **LB / RB** | Back / forward 10 seconds (photos: previous / next), hold to repeat |
 | **LT / RT** | Back / forward 1 minute |
@@ -122,7 +122,8 @@ Each screen has a two-row bar underneath it:
   **A**, or press that screen's button, which now reads **HERE**. The two trade places and
   keep playing.
 - **Photos:** on a screen showing photos, V−/V+ become **T−/T+** (time per photo), and −10/+10
-  go to the previous/next photo.
+  go to the previous/next photo. PREV/NEXT (D-pad left/right) jump to the previous/next folder
+  of photos beside the one playing (in the browser's order, A–Z or LATEST), skipping folders without photos and wrapping round at the ends.
 - **CROP** (turn on "CROP button on screen bars" in settings): press it while the video plays
   to cut away empty borders; press again to undo. The head cursor fades while you watch a
   screen and comes back when you look elsewhere.
