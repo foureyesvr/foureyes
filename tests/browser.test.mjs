@@ -21,6 +21,11 @@ before(async () => {
       T.dir('Beach', [T.file('b.mp4')]),
       T.dir('City', [T.file('c1.jpg'), T.file('c2.jpg'), T.file('c3.jpg')]),
     ]), 'trips');
+    // the same, with dates: newest City, then Beach, then Alps
+    const dated = (name, days) => ({ name, kind: 'image', file: new File([''], name, { lastModified: Date.now() - days * 864e5 }) });
+    window.DATED = T.addRoot(T.dir('Dated', [
+      T.dir('Alps', [dated('a.jpg', 30)]), T.dir('Beach', [dated('b.jpg', 20)]), T.dir('City', [dated('c.jpg', 10)]),
+    ]), 'dated');
   });
 });
 after(async () => { await app?.close(); });
@@ -28,7 +33,7 @@ after(async () => { await app?.close(); });
 // open the browser for a screen, inside a folder
 const inFolder = (screen, ...names) => app.run(async (screen, names) => {
   const F = window.FourEyes; F.openBrowser(screen);
-  let node = { DANCE: window.DANCE, HOLIDAY: window.HOLIDAY, TRIPS: window.TRIPS }[names[0]]; F.lib.path = [node];
+  let node = { DANCE: window.DANCE, HOLIDAY: window.HOLIDAY, TRIPS: window.TRIPS, DATED: window.DATED }[names[0]]; F.lib.path = [node];
   for (const n of names.slice(1)) { await F.refreshDir(); node = F.lib.entries.find(e => e.name === n); F.lib.path.push(node); }
   await F.refreshDir();
 }, screen, names);
@@ -120,6 +125,19 @@ test('a photo slideshow from a folder: D-pad / PREV / NEXT step to the photo fol
   assert.deepEqual(r.prev.names, ['c1.jpg', 'c2.jpg', 'c3.jpg']);
   assert.equal(r.fwd, 1);
   assert.deepEqual(r.browserPath, ['Trips', 'City'], 'the browser opens where the slideshow now is');
+});
+
+test('on LATEST, the folders step in the order the browser lists them: newest first', async () => {
+  await inFolder(3, 'DATED', 'City');
+  const r = await app.run(async () => {
+    const F = window.FourEyes, s = F.slots[3], seen = [];
+    F.browserClick({ id: 'sort', data: 'latest' }); await window.T.wait(200);
+    F.browserClick({ id: 'tile', data: F.lib.entries.findIndex(e => e.name === 'c.jpg') }); await window.T.wait(200);
+    for (let i = 0; i < 3; i++) { seen.push(s.list[0].name); s.action('next'); await s.folderChain; }
+    F.openBrowser(3); F.browserClick({ id: 'sort', data: 'az' }); F.closeBrowser();
+    return seen;
+  });
+  assert.deepEqual(r, ['c.jpg', 'b.jpg', 'a.jpg']);
 });
 
 test('a photo slideshow at the top of a place has no folders beside it, so PREV / NEXT step photos', async () => {

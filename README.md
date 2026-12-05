@@ -123,7 +123,7 @@ Each screen has a two-row bar underneath it:
   keep playing.
 - **Photos:** on a screen showing photos, V−/V+ become **T−/T+** (time per photo), and −10/+10
   go to the previous/next photo. PREV/NEXT (D-pad left/right) jump to the previous/next folder
-  of photos beside the one playing, skipping folders without photos and wrapping round at the ends.
+  of photos beside the one playing (in the browser's order, A–Z or LATEST), skipping folders without photos and wrapping round at the ends.
 - **CROP** (turn on "CROP button on screen bars" in settings): press it while the video plays
   to cut away empty borders; press again to undo. The head cursor fades while you watch a
   screen and comes back when you look elsewhere.

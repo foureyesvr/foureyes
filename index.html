@@ -199,7 +199,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
     <p>Focus zoom (a setting): the screen you look at slides toward you so it's bigger and sharper, and stays that way while you use its control bar. Fit all in view resizes every screen together so they fit within 90° across, with nothing more than 20° above your eyes (looking up is the tiring direction). Curved screens (on by default) wrap each screen around you so its edges don't stretch.</p>
     <p>Cropping empty borders: turn on "CROP button on screen bars" and press CROP while the video plays. It looks for plain borders that stay still while the picture moves, of any colour. Press it again to undo. Right stick left / right, or the sliders on a screen's card, crop by hand. "Auto-crop every video" does this whenever something new loads. In the 3 wide and 4 wide layouts a cropped picture grows to fill the height.</p>
     <p>To rearrange screens, press SWAP on one screen's control bar (its frame blinks), then look at another screen and press A, or press that screen's SWAP button, which now reads HERE. The two trade places and keep playing. Press SWAP again to cancel; it also cancels itself after 15 seconds. On the PC, use "Swap places with…" on a screen's card.</p>
-    <p>Photos: folders list your photos (JPG, PNG, WebP, GIF, AVIF, and JPS 3D photos) alongside videos. Pick one and that screen plays a slideshow of the folder's photos. Play/pause starts and stops it; "Each photo shows for" on the page, or T− / T+ on the screen's control bar (D-pad up/down on the controller), sets how long each photo stays. −10 / +10 and LB / RB go to the previous or next photo, PREV / NEXT (D-pad left / right) go to the previous or next folder of photos beside this one, skipping folders with none, and the seek bar jumps through the folder. The screen keeps its 3D format (SBS, OU, L⇄R) from photo to photo. JPS files switch to SBS with the eyes swapped automatically, since that's how they're stored. When a slideshow reaches the last photo it stops, unless LOOP is on; SHUFFLE plays the photos in random order.</p>
+    <p>Photos: folders list your photos (JPG, PNG, WebP, GIF, AVIF, and JPS 3D photos) alongside videos. Pick one and that screen plays a slideshow of the folder's photos. Play/pause starts and stops it; "Each photo shows for" on the page, or T− / T+ on the screen's control bar (D-pad up/down on the controller), sets how long each photo stays. −10 / +10 and LB / RB go to the previous or next photo, PREV / NEXT (D-pad left / right) go to the previous or next folder of photos beside this one (in the order the browser lists them, A–Z or LATEST), skipping folders with none, and the seek bar jumps through the folder. The screen keeps its 3D format (SBS, OU, L⇄R) from photo to photo. JPS files switch to SBS with the eyes swapped automatically, since that's how they're stored. When a slideshow reaches the last photo it stops, unless LOOP is on; SHUFFLE plays the photos in random order.</p>
     <p>If the picture freezes while the sound keeps going: Chrome pauses video pictures when it thinks the page is hidden. Don't minimize the Chrome window or cover it completely with another window while you're in VR.</p>
     <p>Before putting the headset on, click once on this page so the browser window has focus, otherwise the browser may not receive controller input. The Xbox button still opens the Oculus menu.</p>
     <h3>Using it with a Rift</h3>
@@ -557,7 +557,8 @@ class Slot{
     this.setPos=this.setOrder.indexOf(cur);
   }
   openSet(){ this.setList(this.sets[this.setOrder[this.setPos]].items,0,true); this.next(0); }
-  // ----- photo folders: a slideshow picked from a folder steps to the folders beside it (D-pad, PREV / NEXT) -----
+  // ----- photo folders: a slideshow picked from a folder steps to the folders beside it (D-pad, PREV / NEXT), -----
+  // in the screen's browser order: A-Z, or newest first on LATEST
   // folderNav is {path}: the browser path to the folder playing. False when there's no folder to step from.
   stepFolder(d){
     if(!this.folderNav || this.folderNav.path.length<2) return false;
@@ -569,7 +570,7 @@ class Slot{
     const f=this.folderNav; if(!f) return;
     const path=f.path, cur=path[path.length-1];
     let dirs;
-    try{ dirs=(await listDir(path[path.length-2])).filter(x=>x.kind==='dir'); }
+    try{ dirs=await sortEntries((await listDir(path[path.length-2])).filter(x=>x.kind==='dir'), this.sort); } // in the order this screen's browser lists them
     catch(err){ this.flashMsg('Couldn\'t read the folders here'); return; }
     const n=dirs.length, at=dirs.findIndex(x=>x.key===cur.key);
     // past the last folder comes the first again, and before the first the last
@@ -1175,8 +1176,8 @@ async function entryDate(e){
   dates.set(e.key,t); return t;
 }
 async function pool(items,n,fn){ let i=0; await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{ while(i<items.length) await fn(items[i++]); })); }
-async function sortEntries(list){
-  if(lib.sort!=='latest') return list.sort(byName);
+async function sortEntries(list,mode=lib.sort){
+  if(mode!=='latest') return list.sort(byName);
   await pool(list,8,entryDate);
   return list.sort((a,b)=>(a.kind===b.kind?0:a.kind==='dir'?-1:1) || (dates.get(b.key)||0)-(dates.get(a.key)||0) || byName(a,b));
 }
