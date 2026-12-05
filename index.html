@@ -177,7 +177,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
     <dl class="pad">
       <dt>A</dt><dd>Click whatever the head cursor is on (a button, a video in the media browser, or a screen to play or pause it). When the cursor is on nothing, plays or pauses the selected screen.</dd>
       <dt>View button</dt><dd>Open or close the media browser for the selected screen</dd>
-      <dt>D-pad left / right</dt><dd>Previous or next video (or photo) in the selected screen's playlist. Look at a screen to select it.</dd>
+      <dt>D-pad left / right</dt><dd>Previous or next video in the selected screen's playlist. On a photo slideshow, the previous or next folder of photos (LB / RB step single photos). Look at a screen to select it.</dd>
       <dt>LB / RB</dt><dd>Skip back or forward 10 seconds (hold to keep skipping)</dd>
       <dt>LT / RT</dt><dd>Skip back or forward 1 minute</dd>
       <dt>Left stick left / right</dt><dd>Scrub back or forward 5 seconds at a time</dd>
@@ -199,7 +199,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
     <p>Focus zoom (a setting): the screen you look at slides toward you so it's bigger and sharper, and stays that way while you use its control bar. Fit all in view resizes every screen together so they fit within 90° across, with nothing more than 20° above your eyes (looking up is the tiring direction). Curved screens (on by default) wrap each screen around you so its edges don't stretch.</p>
     <p>Cropping empty borders: turn on "CROP button on screen bars" and press CROP while the video plays. It looks for plain borders that stay still while the picture moves, of any colour. Press it again to undo. Right stick left / right, or the sliders on a screen's card, crop by hand. "Auto-crop every video" does this whenever something new loads. In the 3 wide and 4 wide layouts a cropped picture grows to fill the height.</p>
     <p>To rearrange screens, press SWAP on one screen's control bar (its frame blinks), then look at another screen and press A, or press that screen's SWAP button, which now reads HERE. The two trade places and keep playing. Press SWAP again to cancel; it also cancels itself after 15 seconds. On the PC, use "Swap places with…" on a screen's card.</p>
-    <p>Photos: folders list your photos (JPG, PNG, WebP, GIF, AVIF, and JPS 3D photos) alongside videos. Pick one and that screen plays a slideshow of the folder's photos. Play/pause starts and stops it; "Each photo shows for" on the page, or T− / T+ on the screen's control bar (D-pad up/down on the controller), sets how long each photo stays. −10 / +10 and LB / RB go to the previous or next photo, and the seek bar jumps through the folder. The screen keeps its 3D format (SBS, OU, L⇄R) from photo to photo. JPS files switch to SBS with the eyes swapped automatically, since that's how they're stored. When a slideshow reaches the last photo it stops, unless LOOP is on; SHUFFLE plays the photos in random order.</p>
+    <p>Photos: folders list your photos (JPG, PNG, WebP, GIF, AVIF, and JPS 3D photos) alongside videos. Pick one and that screen plays a slideshow of the folder's photos. Play/pause starts and stops it; "Each photo shows for" on the page, or T− / T+ on the screen's control bar (D-pad up/down on the controller), sets how long each photo stays. −10 / +10 and LB / RB go to the previous or next photo, PREV / NEXT (D-pad left / right) go to the previous or next folder of photos beside this one, skipping folders with none, and the seek bar jumps through the folder. The screen keeps its 3D format (SBS, OU, L⇄R) from photo to photo. JPS files switch to SBS with the eyes swapped automatically, since that's how they're stored. When a slideshow reaches the last photo it stops, unless LOOP is on; SHUFFLE plays the photos in random order.</p>
     <p>If the picture freezes while the sound keeps going: Chrome pauses video pictures when it thinks the page is hidden. Don't minimize the Chrome window or cover it completely with another window while you're in VR.</p>
     <p>Before putting the headset on, click once on this page so the browser window has focus, otherwise the browser may not receive controller input. The Xbox button still opens the Oculus menu.</p>
     <h3>Using it with a Rift</h3>
@@ -535,7 +535,7 @@ class Slot{
   }
   setScale(v){ this.scale=Math.max(0.2,Math.min(2.5,+v.toFixed(3))); this.scales[layout]=this.scale; this.updateSize(); this.syncUI(); }
   // ----- playlist -----
-  setList(list,cur,keepSets){ if(!keepSets) this.sets=null; this.dir=1; this.fails=0; this.list=list; this.buildOrder(cur); }
+  setList(list,cur,keepSets){ if(!keepSets){ this.sets=null; this.folderNav=null; } this.dir=1; this.fails=0; this.list=list; this.buildOrder(cur); }
   buildOrder(cur){
     const n=this.list.length, mix=this.endMode==='shuffle' && !this.sets; // photos inside a set always go in name order
     this.order= mix? shuffled(n) : [...Array(n).keys()];
@@ -549,7 +549,7 @@ class Slot{
     this.barDirty=true; this.syncUI(); lib.dirty=true;
   }
   // ----- photo sets: SHUFFLE ALL on PHOTOS treats each folder as a set, played in name order -----
-  startSets(sets){ this.sets=sets; this.buildSetOrder(Math.random()*sets.length|0); this.openSet(); }
+  startSets(sets){ this.sets=sets; this.folderNav=null; this.buildSetOrder(Math.random()*sets.length|0); this.openSet(); }
   buildSetOrder(cur){
     const n=this.sets.length;
     this.setOrder= this.endMode==='shuffle'? shuffled(n) : [...Array(n).keys()];
@@ -557,6 +557,39 @@ class Slot{
     this.setPos=this.setOrder.indexOf(cur);
   }
   openSet(){ this.setList(this.sets[this.setOrder[this.setPos]].items,0,true); this.next(0); }
+  // ----- photo folders: a slideshow picked from a folder steps to the folders beside it (D-pad, PREV / NEXT) -----
+  // folderNav is {path}: the browser path to the folder playing. False when there's no folder to step from.
+  stepFolder(d){
+    if(!this.folderNav || this.folderNav.path.length<2) return false;
+    // one press at a time, so quick presses each move a folder
+    this.folderChain=(this.folderChain||Promise.resolve()).then(()=>this.openFolderBeside(d)).catch(()=>{});
+    return true;
+  }
+  async openFolderBeside(d){
+    const f=this.folderNav; if(!f) return;
+    const path=f.path, cur=path[path.length-1];
+    let dirs;
+    try{ dirs=(await listDir(path[path.length-2])).filter(x=>x.kind==='dir'); }
+    catch(err){ this.flashMsg('Couldn\'t read the folders here'); return; }
+    const n=dirs.length, at=dirs.findIndex(x=>x.key===cur.key);
+    // past the last folder comes the first again, and before the first the last
+    const start= at>=0? at : d>0? -1 : n;
+    for(let k=1; k<=n; k++){
+      const dir=dirs[((start+d*k)%n+n)%n];
+      if(dir.key===cur.key) break; // all the way round
+      let photos;
+      try{ photos=(await listDir(dir)).filter(x=>x.kind==='image'); }catch(err){ continue; }
+      if(this.folderNav!==f) return; // something else was played meanwhile
+      if(!photos.length) continue;
+      const np=[...path.slice(0,-1),dir];
+      this.autoplay=true; this.setList(photos, this.endMode==='shuffle'? Math.random()*photos.length|0 : 0);
+      this.folderNav={path:np};
+      // the media browser opens in the new folder for this screen
+      if(lib.owner===this.i && !lib.open){ lib.path=np.slice(); lib.restorePage=0; } else { this.bpath=np.slice(); this.bpage=0; }
+      this.next(0); this.flashMsg('Folder: '+dir.name,2500); return;
+    }
+    if(this.folderNav===f) this.flashMsg('No other photo folders beside this one');
+  }
   // previous / next set; false when this screen isn't playing sets
   stepSet(d){
     if(!this.sets) return false;
@@ -582,13 +615,13 @@ class Slot{
   }
   loadFile(f,keepList){
     this.leavePhoto(); this.crop={...NO_CROP}; this.skipTok=(this.skipTok||0)+1;
-    if(!keepList){ this.list=null; this.sets=null; }
+    if(!keepList){ this.list=null; this.sets=null; this.folderNav=null; }
     if(this.url) URL.revokeObjectURL(this.url);
     this.url=URL.createObjectURL(f); this.name=f.name; this.loaded=false;
     this.video.src=this.url; this.video.load(); this.syncUI();
   }
   loadURL(u){
-    this.list=null; this.sets=null; this.name=u.split('/').pop().split('?')[0]||u; this.loaded=false;
+    this.list=null; this.sets=null; this.folderNav=null; this.name=u.split('/').pop().split('?')[0]||u; this.loaded=false;
     this.leavePhoto(); this.crop={...NO_CROP}; this.skipTok=(this.skipTok||0)+1;
     this.video.crossOrigin='anonymous'; this.video.src=u; this.video.load(); this.syncUI();
   }
@@ -706,8 +739,8 @@ class Slot{
     const v=this.video;
     switch(id){
       case 'open': openBrowser(this.i); break;
-      case 'prev': if(!this.stepSet(-1)) this.next(-1); break; // a whole set at a time when playing photo sets
-      case 'next': if(!this.stepSet(1)) this.next(1); break;
+      case 'prev': if(!this.stepSet(-1) && !this.stepFolder(-1)) this.next(-1); break; // a whole set or folder at a time when playing photos
+      case 'next': if(!this.stepSet(1) && !this.stepFolder(1)) this.next(1); break;
       case 'crop': if(this.isCropped()){ this.setCrop(NO_CROP); this.flashMsg('Crop off'); } else this.autoCrop(false); break;
       case 'swap': if(!swapFrom) startSwap(this); else if(swapFrom===this) endSwap(); else swapScreens(swapFrom,this); break;
       case 'play': this.toggle(); break;
@@ -740,7 +773,7 @@ class Slot{
     for(const b of barButtons){
       let on = (b.id==='mute'&&v.muted)||(b.id==='loop'&&v.loop)||(b.id==='solo'&&!v.muted&&slots.every(s=>s===this||s.video.muted))||(b.id==='swap'&&swapFrom===this)||(b.id==='crop'&&this.isCropped());
       const here = b.id==='swap' && swapFrom && swapFrom!==this; // the other screens offer themselves as the swap target
-      c.globalAlpha = (b.id==='next'||b.id==='prev') && !(this.list&&this.list.length>1) && !(this.sets&&this.sets.length>1)? 0.4 : 1;
+      c.globalAlpha = (b.id==='next'||b.id==='prev') && !(this.list&&this.list.length>1) && !(this.sets&&this.sets.length>1) && !this.folderNav? 0.4 : 1;
       c.fillStyle = here? swapFrom.color : on? this.color : (this.hoverBtn===b.id? '#454b72':'#262b45');
       rr(c,b.x+4,16,b.w-8,88,16); c.fill();
       c.fillStyle= on||here? '#10121f':'#e9e8f2';
@@ -1396,6 +1429,7 @@ function playFromFolder(e,endMode){
   const cur= e? files.indexOf(e) : s.endMode==='shuffle'? Math.random()*files.length|0 : 0;
   s.mode=lib.mode; s.swap=lib.swap; s.applyMode();
   s.autoplay=true; s.setList(files,cur); s.next(0);
+  if(kind==='image') s.folderNav={path:lib.path.slice()}; // D-pad / PREV / NEXT step to the folders beside this one
   closeBrowser(); setSelected(s.i);
 }
 const KIND_NAME={file:'videos', image:'photos'};

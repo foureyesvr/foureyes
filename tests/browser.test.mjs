@@ -15,6 +15,12 @@ before(async () => {
     ]);
     window.DANCE = T.addRoot(T.dir('Dance', Array.from({ length: 16 }, (_, i) => sub(i + 1))), 'dance');
     window.HOLIDAY = T.addRoot(T.dir('Holiday', [T.file('a.jpg'), T.file('b.jpg')]), 'holiday');
+    // photo folders side by side, one of them with only videos in it
+    window.TRIPS = T.addRoot(T.dir('Trips', [
+      T.dir('Alps', [T.file('a1.jpg'), T.file('a2.jpg')]),
+      T.dir('Beach', [T.file('b.mp4')]),
+      T.dir('City', [T.file('c1.jpg'), T.file('c2.jpg'), T.file('c3.jpg')]),
+    ]), 'trips');
   });
 });
 after(async () => { await app?.close(); });
@@ -22,7 +28,7 @@ after(async () => { await app?.close(); });
 // open the browser for a screen, inside a folder
 const inFolder = (screen, ...names) => app.run(async (screen, names) => {
   const F = window.FourEyes; F.openBrowser(screen);
-  let node = { DANCE: window.DANCE, HOLIDAY: window.HOLIDAY }[names[0]]; F.lib.path = [node];
+  let node = { DANCE: window.DANCE, HOLIDAY: window.HOLIDAY, TRIPS: window.TRIPS }[names[0]]; F.lib.path = [node];
   for (const n of names.slice(1)) { await F.refreshDir(); node = F.lib.entries.find(e => e.name === n); F.lib.path.push(node); }
   await F.refreshDir();
 }, screen, names);
@@ -90,6 +96,40 @@ test('photo sets: what happens at the end of a set', async () => {
   assert.deepEqual(r.loop, { same: true, pos: 0 });
   assert.equal(r.stop.playing, false);
   assert.equal(r.nextLast.playing, false);
+});
+
+test('a photo slideshow from a folder: D-pad / PREV / NEXT step to the photo folders beside it', async () => {
+  await app.run(() => window.FourEyes.applyLayout('4grid')); // so screen 4 exists
+  await inFolder(3, 'TRIPS', 'Alps');
+  const r = await app.run(async () => {
+    const F = window.FourEyes, s = F.slots[3], wait = window.T.wait;
+    F.slots[3].setEndMode('next');
+    F.browserClick({ id: 'tile', data: F.lib.entries.findIndex(e => e.name === 'a2.jpg') }); await wait(200);
+    const start = { names: s.list.map(e => e.name), pos: s.pos };
+    const step = async d => { s.action(d > 0 ? 'next' : 'prev'); await s.folderChain; await wait(100); return { names: s.list.map(e => e.name), pos: s.pos, msg: s.flash }; };
+    const next = await step(1);          // Beach has no photos: straight on to City
+    const wrap = await step(1);          // past the last folder: back to the first
+    const prev = await step(-1);         // before the first: the last
+    s.photo = { key: 'x' }; s.action('fwd'); const fwd = s.pos;  // LB / RB still step single photos
+    F.openBrowser(3); const browserPath = F.lib.path.map(n => n.name); F.closeBrowser();
+    return { start, next, wrap, prev, fwd, browserPath };
+  });
+  assert.deepEqual(r.start, { names: ['a1.jpg', 'a2.jpg'], pos: 1 });
+  assert.deepEqual(r.next.names, ['c1.jpg', 'c2.jpg', 'c3.jpg']); assert.equal(r.next.pos, 0); assert.match(r.next.msg, /City/);
+  assert.deepEqual(r.wrap.names, ['a1.jpg', 'a2.jpg']);
+  assert.deepEqual(r.prev.names, ['c1.jpg', 'c2.jpg', 'c3.jpg']);
+  assert.equal(r.fwd, 1);
+  assert.deepEqual(r.browserPath, ['Trips', 'City'], 'the browser opens where the slideshow now is');
+});
+
+test('a photo slideshow at the top of a place has no folders beside it, so PREV / NEXT step photos', async () => {
+  await inFolder(3, 'HOLIDAY');
+  const r = await app.run(async () => {
+    const F = window.FourEyes, s = F.slots[3];
+    s.setEndMode('next'); F.browserClick({ id: 'tile', data: F.lib.entries.findIndex(e => e.name === 'a.jpg') }); await window.T.wait(200);
+    s.action('next'); return { pos: s.pos, n: s.list.length };
+  });
+  assert.deepEqual(r, { pos: 1, n: 2 });
 });
 
 test('VIDEOS / PHOTOS is chosen per screen, PLAY ALL follows it, and an empty choice falls back', async () => {
